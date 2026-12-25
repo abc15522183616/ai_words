@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="词境：本地 AI 英语词汇分级、顽固词复习与 Prompt 工作台。">
+  <title>词境 · AI 英语词汇工作台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #292524;
+      --muted: #78716c;
+      --line: #e7e5e4;
+      --brand: #0f766e;
+      --brand-deep: #115e59;
+      --brand-soft: #ccfbf1;
+      --paper: #f7f6f2;
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(circle at 6% -5%, rgba(15, 118, 110, 0.07), transparent 29rem),
+        radial-gradient(circle at 100% 13%, rgba(217, 119, 6, 0.055), transparent 23rem);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    ::selection { background: #99f6e4; color: #134e4a; }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    [hidden] { display: none !important; }
+    summary { list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    .no-scrollbar { scrollbar-width: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+
+    .eyebrow {
+      font-size: 0.67rem;
+      line-height: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--brand);
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(231, 229, 228, 0.95);
+      border-radius: 1.5rem;
+      box-shadow: 0 1px 2px rgba(28, 25, 23, 0.025), 0 24px 48px -40px rgba(28, 25, 23, 0.34);
+    }
+    .card-soft {
+      background: rgba(250, 249, 247, 0.85);
+      border: 1px solid #ece9e5;
+      border-radius: 1.15rem;
+    }
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.48rem;
+      border: 0;
+      border-radius: 0.9rem;
+      padding: 0.58rem 0.82rem;
+      color: #57534e;
+      background: transparent;
+      font-size: 0.84rem;
+      font-weight: 600;
+      line-height: 1.25rem;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .tab-btn:hover { color: #1c1917; background: #f5f5f4; }
+    .tab-btn.tab-active {
+      color: #fff;
+      background: var(--brand);
+      box-shadow: 0 10px 20px -15px rgba(15, 118, 110, 0.95);
+    }
+    .brand-link { border: 0; background: transparent; padding: 0; }
+
+    .field-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 650;
+      line-height: 1.15rem;
+      color: #44403c;
+    }
+    .input {
+      width: 100%;
+      border: 1px solid #d6d3d1;
+      border-radius: 0.85rem;
+      background: #fff;
+      color: #292524;
+      padding: 0.62rem 0.8rem;
+      font-size: 0.875rem;
+      line-height: 1.4rem;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+    .input::placeholder { color: #a8a29e; }
+    .input:hover { border-color: #b8b3ae; }
+    .input:focus {
+      outline: none;
+      border-color: #2dd4bf;
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.12);
+    }
+    .input:disabled { color: #78716c; background: #f5f5f4; cursor: not-allowed; }
+    .search-input { padding-left: 2.45rem; }
+    .help-text { color: #78716c; font-size: 0.76rem; line-height: 1.2rem; }
+    .eyebrow + h1, .eyebrow + h2 { margin-top: 0.3rem; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      border: 1px solid transparent;
+      border-radius: 0.85rem;
+      padding: 0.62rem 0.95rem;
+      font-size: 0.84rem;
+      font-weight: 650;
+      line-height: 1.25rem;
+      white-space: nowrap;
+      transition: transform 0.12s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: 0.48; box-shadow: none; }
+    .btn-primary {
+      color: #fff;
+      background: var(--brand);
+      box-shadow: 0 14px 24px -18px rgba(15, 118, 110, 0.95);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-deep); }
+    .btn-secondary { color: #44403c; background: #fff; border-color: #d6d3d1; }
+    .btn-secondary:hover:not(:disabled) { background: #fafaf9; border-color: #a8a29e; }
+    .btn-ghost { color: #57534e; background: transparent; }
+    .btn-ghost:hover:not(:disabled) { background: #f5f5f4; color: #292524; }
+    .btn-danger { color: #be123c; background: #fff1f2; border-color: #fecdd3; }
+    .btn-danger:hover:not(:disabled) { background: #ffe4e6; border-color: #fda4af; }
+    .btn-sm { padding: 0.42rem 0.62rem; border-radius: 0.72rem; font-size: 0.76rem; gap: 0.32rem; }
+    .btn-block { width: 100%; }
+    .btn:focus-visible, .tab-btn:focus-visible, .prompt-card:focus-visible, .icon-btn:focus-visible,
+    .filter-chip:focus-within, .brand-link:focus-visible {
+      outline: 2px solid #2dd4bf;
+      outline-offset: 2px;
+    }
+
+    .stage-badge, .count-pill, .type-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.28rem;
+      border-radius: 999px;
+      padding: 0.22rem 0.58rem;
+      font-size: 0.7rem;
+      line-height: 1rem;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    .stage-badge { background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; }
+    .count-pill { background: #f5f5f4; color: #57534e; }
+    .type-badge-builtin { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; }
+    .type-badge-custom { background: #f5f3ff; border: 1px solid #ddd6fe; color: #6d28d9; }
+    .type-badge-active { background: #0f766e; color: #fff; }
+
+    .dropzone {
+      display: flex;
+      min-height: 220px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      border: 1.5px dashed #c7c1ba;
+      border-radius: 1.15rem;
+      background: #fbfaf8;
+      padding: 1.4rem 1rem;
+      text-align: center;
+      transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+      cursor: pointer;
+    }
+    .dropzone:hover { border-color: #5eead4; background: #f0fdfa; }
+    .dropzone.drag-active { border-color: #14b8a6; background: #ccfbf1; transform: translateY(-1px); }
+    kbd {
+      display: inline-block;
+      border: 1px solid #d6d3d1;
+      border-bottom-width: 2px;
+      border-radius: 0.35rem;
+      background: #fff;
+      padding: 0.05rem 0.32rem;
+      font-family: inherit;
+      font-size: 0.68rem;
+      color: #57534e;
+    }
+    .image-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+    .image-grid:empty { display: none; }
+    .image-thumb {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border: 1px solid #e7e5e4;
+      border-radius: 0.9rem;
+      background: #f5f5f4;
+      box-shadow: 0 8px 18px -16px rgba(28, 25, 23, 0.4);
+    }
+    .image-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .icon-btn {
+      display: inline-grid;
+      place-items: center;
+      border: 0;
+      border-radius: 999px;
+      width: 1.55rem;
+      height: 1.55rem;
+      line-height: 1;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .image-remove {
+      position: absolute;
+      right: 0.32rem;
+      top: 0.32rem;
+      color: #fff;
+      background: rgba(28, 25, 23, 0.66);
+      backdrop-filter: blur(4px);
+    }
+    .image-remove:hover { background: #be123c; }
+
+    .score-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 0.18rem 0.52rem;
+      font-size: 0.7rem;
+      line-height: 1rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .score-5 { color: #fff; background: #0f766e; }
+    .score-4 { color: #115e59; background: #ccfbf1; border-color: #99f6e4; }
+    .score-3 { color: #92400e; background: #fef3c7; border-color: #fde68a; }
+    .score-2 { color: #57534e; background: #e7e5e4; border-color: #d6d3d1; }
+    .score-1 { color: #64748b; background: #f1f5f9; border-color: #e2e8f0; }
+    .draft-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      border: 1px solid #e7e5e4;
+      border-radius: 1rem;
+      background: #fcfcfb;
+      padding: 0.85rem;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .draft-row.is-checked { border-color: #99f6e4; background: #f0fdfa; }
+    .draft-check { margin-top: 0.22rem; width: 1rem; height: 1rem; accent-color: #0f766e; flex-shrink: 0; }
+    .empty-mini {
+      border: 1px dashed #d6d3d1;
+      border-radius: 1rem;
+      padding: 1.25rem;
+      text-align: center;
+      color: #78716c;
+      font-size: 0.82rem;
+    }
+    .details-chevron { transition: transform 0.18s ease; }
+    details[open] > summary .details-chevron { transform: rotate(180deg); }
+
+    .stat-card {
+      border: 1px solid rgba(231, 229, 228, 0.95);
+      border-radius: 1.25rem;
+      background: rgba(255, 255, 255, 0.88);
+      padding: 1rem 1.05rem;
+      box-shadow: 0 16px 30px -32px rgba(28, 25, 23, 0.35);
+    }
+    .stat-number { margin-top: 0.45rem; font-size: 1.7rem; line-height: 2rem; font-weight: 750; letter-spacing: -0.03em; color: #1c1917; font-variant-numeric: tabular-nums; }
+    .stat-label { color: #78716c; font-size: 0.72rem; line-height: 1.1rem; }
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      border: 1px solid #e7e5e4;
+      border-radius: 0.8rem;
+      background: #fafaf9;
+      padding: 0.52rem 0.65rem;
+      color: #57534e;
+      font-size: 0.76rem;
+      line-height: 1.05rem;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-chip input { accent-color: #0f766e; }
+    .word-card {
+      border: 1px solid #e7e5e4;
+      border-radius: 1.15rem;
+      background: #fff;
+      padding: 1rem;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .word-card:hover { border-color: #d6d3d1; box-shadow: 0 16px 32px -32px rgba(28, 25, 23, 0.45); }
+    .word-check { margin-top: 0.3rem; width: 1rem; height: 1rem; accent-color: #0f766e; flex-shrink: 0; }
+    .word-title { font-size: 1.05rem; line-height: 1.45rem; font-weight: 700; letter-spacing: -0.015em; color: #1c1917; overflow-wrap: anywhere; }
+    .sentence-box { border-radius: 0.9rem; background: #fafaf9; border: 1px solid #f0eeeb; padding: 0.75rem 0.85rem; }
+    .sentence-highlight {
+      color: #0f766e;
+      font-weight: 750;
+      text-decoration: underline;
+      text-decoration-thickness: 0.11em;
+      text-underline-offset: 0.2em;
+    }
+    .switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      border: 1px solid #e7e5e4;
+      border-radius: 0.72rem;
+      background: #fff;
+      color: #57534e;
+      padding: 0.42rem 0.55rem;
+      font-size: 0.73rem;
+      line-height: 1.05rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .switch-btn:hover { border-color: #a8a29e; background: #fafaf9; }
+    .switch-track {
+      position: relative;
+      width: 1.65rem;
+      height: 0.95rem;
+      border-radius: 999px;
+      background: #d6d3d1;
+      transition: background-color 0.16s ease;
+      flex-shrink: 0;
+    }
+    .switch-thumb {
+      position: absolute;
+      left: 0.13rem;
+      top: 0.13rem;
+      width: 0.69rem;
+      height: 0.69rem;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+      transition: transform 0.16s ease;
+    }
+    .switch-btn[aria-pressed="true"] { color: #9f1239; border-color: #fecdd3; background: #fff1f2; }
+    .switch-btn[aria-pressed="true"] .switch-track { background: #e11d48; }
+    .switch-btn[aria-pressed="true"] .switch-thumb { transform: translateX(0.7rem); }
+
+    .prompt-card {
+      display: block;
+      width: 100%;
+      border: 1px solid #e7e5e4;
+      border-radius: 1rem;
+      background: #fff;
+      padding: 0.85rem;
+      text-align: left;
+      transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .prompt-card:hover { border-color: #a8a29e; background: #fafaf9; }
+    .prompt-card-active { border-color: #5eead4; background: #f0fdfa; box-shadow: inset 3px 0 0 #0f766e; }
+    .key-hint {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+      border-radius: 0.7rem;
+      background: #fafaf9;
+      padding: 0.55rem 0.65rem;
+      color: #78716c;
+      font-size: 0.73rem;
+      line-height: 1.15rem;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 0.95rem;
+      height: 0.95rem;
+      flex-shrink: 0;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 999px;
+      animation: spin 0.72s linear infinite;
+      vertical-align: -0.14em;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast-container { pointer-events: none; }
+    .toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      border: 1px solid #e7e5e4;
+      border-left-width: 4px;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.97);
+      padding: 0.8rem 0.9rem;
+      box-shadow: 0 18px 38px -22px rgba(28, 25, 23, 0.45);
+      animation: toast-in 0.22s ease-out both;
+      font-size: 0.82rem;
+      line-height: 1.35rem;
+      color: #44403c;
+    }
+    .toast-success { border-left-color: #0d9488; }
+    .toast-error { border-left-color: #e11d48; }
+    .toast-info { border-left-color: #d97706; }
+    .toast.leaving { animation: toast-out 0.18s ease-in both; }
+    .toast-dot { margin-top: 0.38rem; width: 0.55rem; height: 0.55rem; flex-shrink: 0; border-radius: 999px; background: #0d9488; }
+    .toast-error .toast-dot { background: #e11d48; }
+    .toast-info .toast-dot { background: #d97706; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(-0.45rem) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes toast-out { to { opacity: 0; transform: translateY(-0.35rem); } }
+
+    dialog.word-dialog {
+      width: min(92vw, 560px);
+      max-width: 560px;
+      margin: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 1.5rem;
+      background: transparent;
+      color: var(--ink);
+      overflow: visible;
+    }
+    dialog.word-dialog::backdrop { background: rgba(28, 25, 23, 0.45); backdrop-filter: blur(3px); }
+    .dialog-panel {
+      width: 100%;
+      border: 1px solid #e7e5e4;
+      border-radius: 1.5rem;
+      background: #fff;
+      box-shadow: 0 32px 70px -32px rgba(28, 25, 23, 0.55);
+      padding: 1.25rem;
+    }
+    .code-font { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    @media (max-width: 640px) {
+      .card { border-radius: 1.25rem; }
+      .toast-container { left: 0.75rem; right: 0.75rem; top: 0.75rem; width: auto; }
+    }
+    @media (max-width: 480px) {
+      /* 小屏下四个标签全部可见，避免把「设置」藏在横向滚动区之外。 */
+      #tab-nav { width: 100%; justify-content: space-between; gap: 0.125rem; }
+      .tab-btn { flex: 1 1 0; justify-content: center; gap: 0; padding-left: 0.25rem; padding-right: 0.25rem; font-size: 0.76rem; }
+      .tab-btn svg { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="min-h-screen">
+  <div class="flex min-h-screen flex-col">
+    <header class="sticky top-0 z-30 border-b border-stone-200/75 bg-[#f8f7f3]/88 backdrop-blur-xl">
+      <div class="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:justify-between xl:gap-6 xl:px-8">
+        <div class="flex items-center justify-between gap-4">
+          <button type="button" class="brand-link flex shrink-0 items-center gap-3 rounded-2xl text-left" data-tab-link="extract" aria-label="回到 AI 导词">
+            <span class="grid h-11 w-11 place-items-center rounded-2xl bg-teal-800 text-white shadow-lg shadow-teal-900/15">
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/>
+                <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z"/>
+                <path d="m17 8.6.65 1.7 1.7.65-1.7.65-.65 1.7-.65-1.7-1.7-.65 1.7-.65L17 8.6Z" fill="currentColor" stroke="none"/>
+              </svg>
+            </span>
+            <span class="block">
+              <span class="block text-[19px] font-bold leading-6 tracking-tight text-stone-900">词境</span>
+              <span class="-mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-400">AI Vocabulary Studio</span>
+            </span>
+          </button>
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-teal-100 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-800 sm:hidden">
+            <span class="h-1.5 w-1.5 rounded-full bg-teal-600"></span>本地工作台
+          </span>
+        </div>
+
+        <nav id="tab-nav" class="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-2xl border border-stone-200/90 bg-white/75 p-1.5 shadow-sm" role="tablist" aria-label="工作台功能">
+          <button type="button" class="tab-btn tab-active" role="tab" id="tab-extract" data-tab="extract" aria-controls="panel-extract" aria-selected="true">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.25 3.75L17 8l-3.75 1.25L12 13l-1.25-3.75L7 8l3.75-1.25L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14Z"/><path d="m5 13 .8 2.7L8.5 16.5l-2.7.8L5 20l-.8-2.7L1.5 16.5l2.7-.8L5 13Z"/></svg>
+            <span>AI 导词</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-words" data-tab="words" aria-controls="panel-words" aria-selected="false">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z"/></svg>
+            <span>词库与顽固词</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-prompts" data-tab="prompts" aria-controls="panel-prompts" aria-selected="false">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7.5 8h9M7.5 12h6"/></svg>
+            <span>Prompt 工坊</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-settings" data-tab="settings" aria-controls="panel-settings" aria-selected="false">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.05.05a2 2 0 0 1-2.83 2.83l-.05-.05A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 0 1-4 0v-.08a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.88.34l-.05.05a2 2 0 0 1-2.83-2.83l.05-.05A1.7 1.7 0 0 0 4.1 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2.4a2 2 0 0 1 0-4h.08A1.7 1.7 0 0 0 4.03 8.5a1.7 1.7 0 0 0-.34-1.88l-.05-.05a2 2 0 0 1 2.83-2.83l.05.05A1.7 1.7 0 0 0 8.4 4.1a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V2.4a2 2 0 0 1 4 0v.08a1.7 1.7 0 0 0 1.55 1.55 1.7 1.7 0 0 0 1.88-.34l.05-.05a2 2 0 0 1 2.83 2.83l-.05.05A1.7 1.7 0 0 0 19.9 8.4a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.08a2 2 0 0 1 0 4h-.08a1.7 1.7 0 0 0-1.55 1.2Z"/></svg>
+            <span>设置</span>
+          </button>
+        </nav>
+
+        <div class="hidden items-center gap-2 xl:flex">
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/70 px-2.5 py-1 text-[11px] font-medium text-stone-500">
+            <span class="h-1.5 w-1.5 rounded-full bg-teal-600"></span>
+            本地数据 · SQLite
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <!-- ============================== Tab 1: AI 导词 ============================== -->
+      <section id="panel-extract" class="tab-panel space-y-6" role="tabpanel" aria-labelledby="tab-extract">
+        <div>
+          <p class="eyebrow">STEP 01 · EXTRACT</p>
+          <h1 class="mt-1 text-[26px] font-bold tracking-tight text-stone-900 sm:text-[30px]">AI 导词</h1>
+          <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">把英文文章或截图交给模型，按当前阶段筛选真正值得优先掌握的词，再决定哪些进入你的词库。</p>
+        </div>
+
+        <section class="card p-5 sm:p-6 lg:p-7" aria-labelledby="extract-input-heading">
+          <h2 id="extract-input-heading" class="sr-only">导词输入</h2>
+          <div>
+            <label for="extract-template" class="field-label">评分模板</label>
+            <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <select id="extract-template" class="input sm:max-w-md" aria-label="选择评分模板"></select>
+              <span id="extract-stage-badge" class="stage-badge w-fit">加载中</span>
+            </div>
+            <details id="extract-tune-details" class="mt-3">
+              <summary class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-0.5 py-1 text-xs font-semibold text-teal-800 hover:text-teal-950">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 4 4"/></svg>
+                临时微调本次提示词
+                <svg class="details-chevron h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <p class="mt-1.5 text-xs leading-5 text-stone-500">只影响这一次分析，不会改动 Prompt 工坊里的模板。</p>
+              <textarea id="extract-template-content" class="input code-font mt-3 min-h-[170px] resize-y text-[12.5px] leading-6" aria-label="临时微调本次提示词" spellcheck="false"></textarea>
+            </details>
+          </div>
+
+          <div class="mt-6 grid gap-5 lg:grid-cols-2">
+            <div>
+              <div class="flex items-center justify-between gap-3">
+                <label for="extract-text" class="field-label">英文文本</label>
+                <span id="extract-text-count" class="text-xs tabular-nums text-stone-400">0 字符</span>
+              </div>
+              <textarea id="extract-text" class="input mt-2 min-h-[244px] resize-y leading-6" placeholder="粘贴英文文章、段落或题干，例如：&#10;Despite the strong evidence, he still clung to his outdated beliefs…"></textarea>
+            </div>
+            <div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="field-label">图片（可多张）</span>
+                <span id="image-count" class="text-xs tabular-nums text-stone-400">0 张</span>
+              </div>
+              <label id="image-dropzone" for="image-input" class="dropzone mt-2">
+                <input id="image-input" type="file" class="sr-only" accept="image/*" multiple>
+                <span class="grid h-11 w-11 place-items-center rounded-2xl bg-teal-50 text-teal-700">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-stone-700">点击选择或拖拽图片到这里</span>
+                <span class="text-xs leading-5 text-stone-500">也可以直接按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴剪贴板截图</span>
+              </label>
+              <p class="help-text mt-2">支持 PNG / JPG / WebP / GIF；多图会与左侧文本一起发送。</p>
+            </div>
+          </div>
+
+          <div id="image-previews" class="image-grid mt-4"></div>
+
+          <div class="mt-6 flex flex-col-reverse gap-3 border-t border-stone-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <span id="extract-inline-status" class="text-xs leading-5 text-stone-500" role="status"></span>
+            <div class="flex items-center justify-end gap-2">
+              <button id="extract-clear" type="button" class="btn btn-ghost btn-sm">清空输入</button>
+              <button id="extract-submit" type="button" class="btn btn-primary">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.25 3.75L17 8l-3.75 1.25L12 13l-1.25-3.75L7 8l3.75-1.25L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14Z"/></svg>
+                <span>开始 AI 分级</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="extract-result" class="space-y-5" aria-live="polite" hidden>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p class="eyebrow">REVIEW</p>
+              <h2 class="mt-1 text-xl font-bold tracking-tight text-stone-900">分级预览</h2>
+              <p id="extract-result-summary" class="mt-1 text-sm text-stone-500"></p>
+            </div>
+            <button id="import-selected-btn" type="button" class="btn btn-primary" disabled>
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>
+              <span>确认导入所选词库</span>
+            </button>
+          </div>
+
+          <div class="card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h3 class="text-base font-bold text-stone-900">推荐入库</h3>
+              <span class="count-pill">2~5 分</span>
+              <span id="selected-count" class="text-xs text-stone-400"></span>
+              <span class="ml-auto hidden text-xs text-stone-400 sm:inline">可修改释义与分数，导入前不会写入词库</span>
+            </div>
+            <div id="selected-list" class="mt-4 space-y-3"></div>
+          </div>
+
+          <details id="filtered-details" class="card overflow-hidden">
+            <summary class="flex cursor-pointer items-center justify-between gap-4 p-5 sm:p-6">
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span class="score-badge score-1">1 分</span>
+                <h3 class="text-base font-bold text-stone-900">已过滤低分词</h3>
+                <span id="filtered-count" class="count-pill"></span>
+                <span class="hidden text-xs text-stone-400 md:inline">默认不勾选，展开可手动捞回</span>
+              </div>
+              <svg class="details-chevron h-4 w-4 shrink-0 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div id="filtered-list" class="space-y-3 border-t border-stone-100 px-5 pb-5 pt-4 sm:px-6 sm:pb-6"></div>
+          </details>
+        </section>
+      </section>
+
+      <!-- ============================== Tab 2: 词库与顽固词 ============================== -->
+      <section id="panel-words" class="tab-panel space-y-6" role="tabpanel" aria-labelledby="tab-words" hidden>
+        <div>
+          <p class="eyebrow">STEP 02 · LIBRARY</p>
+          <h1 class="mt-1 text-[26px] font-bold tracking-tight text-stone-900 sm:text-[30px]">词库与顽固词</h1>
+          <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">把每次答错都变成下一次出现的理由。顽固词一旦锁定，只有你可以手动解除。</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div class="stat-card">
+            <p class="stat-label">总词数</p>
+            <p class="stat-number" id="stat-total">0</p>
+          </div>
+          <div class="stat-card">
+            <p class="stat-label">顽固词</p>
+            <p class="stat-number" id="stat-stubborn">0</p>
+          </div>
+          <div class="stat-card">
+            <p class="stat-label">累计答对</p>
+            <p class="stat-number" id="stat-correct">0</p>
+          </div>
+          <div class="stat-card">
+            <p class="stat-label">累计答错</p>
+            <p class="stat-number" id="stat-wrong">0</p>
+          </div>
+        </div>
+
+        <div class="card p-4 sm:p-5">
+          <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div class="relative min-w-0 flex-1">
+              <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input id="word-search" type="search" class="input search-input" placeholder="搜索单词、短语或释义…" autocomplete="off" aria-label="搜索词库">
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="w-36">
+                <select id="word-importance" class="input" aria-label="按重要度筛选">
+                  <option value="">全部重要度</option>
+                  <option value="5">5 分 · 核心</option>
+                  <option value="4">4 分 · 重点</option>
+                  <option value="3">3 分 · 常规</option>
+                  <option value="2">2 分 · 边缘</option>
+                  <option value="1">1 分 · 低分</option>
+                </select>
+              </div>
+              <label class="filter-chip"><input id="filter-wrong" type="checkbox">只看错词</label>
+              <label class="filter-chip"><input id="filter-stubborn" type="checkbox">只看顽固词</label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 xl:justify-end">
+              <button id="import-words-btn" type="button" class="btn btn-secondary btn-sm">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                <span>导入旧版 TXT/CSV</span>
+              </button>
+              <input id="word-import-input" class="hidden" type="file" accept=".txt,.csv,text/plain,text/csv">
+              <button id="delete-selected-btn" type="button" class="btn btn-danger btn-sm" disabled>
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5"/></svg>
+                <span id="delete-selected-label">批量删除</span>
+              </button>
+            </div>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
+            <label class="inline-flex items-center gap-2 text-xs text-stone-500">
+              <input id="select-all-words" type="checkbox" class="h-3.5 w-3.5 accent-teal-700" disabled>
+              <span>全选当前列表</span>
+            </label>
+            <div class="flex items-center gap-3">
+              <span id="words-loading-indicator" class="hidden items-center gap-1.5 text-xs text-stone-400" role="status"><span class="spinner h-3.5 w-3.5"></span>正在读取词库…</span>
+              <span id="words-filter-summary" class="text-xs tabular-nums text-stone-400"></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="words-list" class="space-y-3" aria-live="polite"></div>
+      </section>
+
+      <!-- ============================== Tab 3: Prompt 工坊 ============================== -->
+      <section id="panel-prompts" class="tab-panel space-y-6" role="tabpanel" aria-labelledby="tab-prompts" hidden>
+        <div>
+          <p class="eyebrow">STEP 03 · PROMPT STUDIO</p>
+          <h1 class="mt-1 text-[26px] font-bold tracking-tight text-stone-900 sm:text-[30px]">Prompt 工坊</h1>
+          <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">为不同考试与阶段维护自己的评分标准。内置模板可修改、可恢复；自定义模板可自由增删。</p>
+        </div>
+
+        <div class="grid gap-5 xl:grid-cols-[minmax(270px,0.78fr)_minmax(0,1.7fr)]">
+          <aside class="card p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-stone-900">模板库</h2>
+                <p class="mt-0.5 text-xs text-stone-400">选择一套评分标准进行编辑</p>
+              </div>
+              <button id="new-prompt-btn" type="button" class="btn btn-secondary btn-sm">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>新建</span>
+              </button>
+            </div>
+            <div id="prompt-list" class="mt-4 space-y-2"></div>
+          </aside>
+
+          <section class="card p-5 sm:p-6" aria-labelledby="prompt-editor-title">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p class="eyebrow">EDITOR</p>
+                <h2 id="prompt-editor-title" class="mt-1 text-xl font-bold tracking-tight text-stone-900">编辑模板</h2>
+                <p id="prompt-editor-subtitle" class="mt-1 text-xs leading-5 text-stone-400"></p>
+              </div>
+            </div>
+
+            <div class="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
+              <div>
+                <label for="prompt-name" class="field-label">模板名称</label>
+                <input id="prompt-name" type="text" class="input mt-2" autocomplete="off" maxlength="120">
+              </div>
+              <div>
+                <label for="prompt-stage" class="field-label">目标阶段</label>
+                <input id="prompt-stage" type="text" class="input mt-2" autocomplete="off" maxlength="80" placeholder="如：六级 / 考研英语一">
+              </div>
+            </div>
+            <div class="mt-4">
+              <div class="flex flex-wrap items-end justify-between gap-1.5">
+                <label for="prompt-content" class="field-label">评分标准正文</label>
+                <span class="text-[11px] text-stone-400">1~5 分标准与 1 分过滤说明写在这里</span>
+              </div>
+              <textarea id="prompt-content" class="input code-font mt-2 min-h-[360px] resize-y text-[12.5px] leading-6" spellcheck="false"></textarea>
+            </div>
+            <p id="prompt-builtin-note" class="mt-2 text-xs text-stone-400"></p>
+
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              <button id="save-prompt-btn" type="button" class="btn btn-primary">保存修改</button>
+              <button id="activate-prompt-btn" type="button" class="btn btn-secondary" hidden>设为默认</button>
+              <button id="reset-prompt-btn" type="button" class="btn btn-secondary" hidden>恢复内置默认</button>
+              <button id="delete-prompt-btn" type="button" class="btn btn-danger ml-auto" hidden>删除自定义模板</button>
+            </div>
+
+            <div class="mt-5 flex items-start gap-2.5 rounded-2xl border border-teal-100 bg-teal-50/70 p-3.5 text-[13px] leading-6 text-teal-900">
+              <svg class="mt-1 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <span>系统底层已自动锁定 JSON 输出协议，修改评分规则不会导致解析崩溃。</span>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============================== Tab 4: 设置 ============================== -->
+      <section id="panel-settings" class="tab-panel space-y-6" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div>
+          <p class="eyebrow">STEP 04 · SETTINGS</p>
+          <h1 class="mt-1 text-[26px] font-bold tracking-tight text-stone-900 sm:text-[30px]">设置</h1>
+          <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">连接 OpenAI 兼容模型，并调整桌面弹窗的复习节奏。API Key 只会以脱敏形式回显。</p>
+        </div>
+
+        <form id="model-settings-form" class="card p-5 sm:p-6" novalidate>
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900">大模型接口配置</h2>
+              <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-500">使用 OpenAI 兼容接口。主多模态模型负责导词；造句模型可以单独配置，也可以留空复用主模型。</p>
+            </div>
+          </div>
+
+          <div class="mt-6 grid gap-5 xl:grid-cols-2">
+            <section class="card-soft p-4 sm:p-5" aria-labelledby="vision-model-heading">
+              <div class="flex items-center gap-2.5">
+                <span class="grid h-9 w-9 place-items-center rounded-xl bg-teal-50 text-teal-700">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.25 3.75L17 8l-3.75 1.25L12 13l-1.25-3.75L7 8l3.75-1.25L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14Z"/></svg>
+                </span>
+                <div>
+                  <h3 id="vision-model-heading" class="text-sm font-bold text-stone-900">主多模态模型 <code class="text-[11px] font-medium text-stone-400">vision_model</code></h3>
+                  <p class="text-xs text-stone-400">用于文本 / 图片导词</p>
+                </div>
+              </div>
+              <div class="mt-4 grid gap-3">
+                <div>
+                  <label for="vision-base-url" class="field-label">Base URL</label>
+                  <input id="vision-base-url" type="url" class="input mt-1.5" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                  <label for="vision-model" class="field-label">模型名称</label>
+                  <input id="vision-model" type="text" class="input mt-1.5" placeholder="例如：qwen-vl-max" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                  <label for="vision-api-key" class="field-label">API Key</label>
+                  <input id="vision-api-key" type="password" class="input mt-1.5" placeholder="请输入 API Key" autocomplete="new-password" spellcheck="false" autocapitalize="off">
+                </div>
+                <p id="vision-key-hint" class="key-hint">
+                  <svg class="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  <span>尚未保存 API Key</span>
+                </p>
+                <div class="flex justify-end">
+                  <button id="test-vision-btn" type="button" class="btn btn-secondary btn-sm">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l2.2-6 3.6 12 2.2-6H20"/></svg>
+                    <span>测试连接</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card-soft p-4 sm:p-5" aria-labelledby="sentence-model-heading">
+              <div class="flex items-center gap-2.5">
+                <span class="grid h-9 w-9 place-items-center rounded-xl bg-amber-50 text-amber-700">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7.5 8h9M7.5 12h6"/></svg>
+                </span>
+                <div>
+                  <h3 id="sentence-model-heading" class="text-sm font-bold text-stone-900">造句模型 <span class="ml-1 text-[11px] font-medium text-amber-700">可选</span> <code class="text-[11px] font-medium text-stone-400">sentence_model</code></h3>
+                  <p class="text-xs text-stone-400">用于顽固词助记例句；留空自动复用主模型</p>
+                </div>
+              </div>
+              <div class="mt-4 grid gap-3">
+                <div>
+                  <label for="sentence-base-url" class="field-label">Base URL</label>
+                  <input id="sentence-base-url" type="url" class="input mt-1.5" placeholder="留空自动复用主模型" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                  <label for="sentence-model" class="field-label">模型名称</label>
+                  <input id="sentence-model" type="text" class="input mt-1.5" placeholder="留空自动复用主模型" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                  <label for="sentence-api-key" class="field-label">API Key</label>
+                  <input id="sentence-api-key" type="password" class="input mt-1.5" placeholder="留空自动复用主模型 Key" autocomplete="new-password" spellcheck="false" autocapitalize="off">
+                </div>
+                <p id="sentence-key-hint" class="key-hint">
+                  <svg class="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  <span>尚未单独保存 API Key</span>
+                </p>
+                <p id="sentence-fallback-hint" class="rounded-lg bg-teal-50/70 px-2.5 py-1.5 text-[11px] leading-4 text-teal-800">当前状态：自动复用主模型</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <button id="clear-sentence-btn" type="button" class="btn btn-ghost btn-sm">清空 sentence_model</button>
+                  <button id="test-sentence-btn" type="button" class="btn btn-secondary btn-sm">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l2.2-6 3.6 12 2.2-6H20"/></svg>
+                    <span>测试连接</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="mt-5 grid gap-3 sm:grid-cols-[220px_1fr] sm:items-end">
+            <div>
+              <label for="timeout-seconds" class="field-label">请求超时（秒）</label>
+              <input id="timeout-seconds" type="number" class="input mt-2" min="1" step="1" inputmode="numeric">
+            </div>
+            <p class="help-text sm:pb-2">对整个模型调用生效，包括导词与例句生成。默认 60 秒。</p>
+          </div>
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+            <p class="text-xs leading-5 text-stone-400">已保存的 API Key 不会回显；输入框留空表示保持原 Key 不变。</p>
+            <button id="save-models-btn" type="submit" class="btn btn-primary">保存模型配置</button>
+          </div>
+        </form>
+
+        <form id="app-settings-form" class="card p-5 sm:p-6" novalidate>
+          <h2 class="text-lg font-bold text-stone-900">桌面弹窗与顽固词参数</h2>
+          <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-500">这些设置保存在共享的 SQLite 中，Web 与桌面弹窗每次出题前都会读取最新值。</p>
+          <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div>
+              <label for="app-interval" class="field-label">弹窗间隔</label>
+              <input id="app-interval" type="number" class="input mt-2" min="1" max="86400" step="1" inputmode="numeric">
+              <p class="help-text mt-1.5">1 ~ 86400</p>
+            </div>
+            <div>
+              <label for="app-unit" class="field-label">间隔单位</label>
+              <select id="app-unit" class="input mt-2">
+                <option value="分钟">分钟</option>
+                <option value="秒">秒</option>
+              </select>
+              <p class="help-text mt-1.5">弹窗出现的频率</p>
+            </div>
+            <div>
+              <label for="app-corner" class="field-label">屏幕角落</label>
+              <select id="app-corner" class="input mt-2">
+                <option value="右下角">右下角</option>
+                <option value="右上角">右上角</option>
+                <option value="左下角">左下角</option>
+                <option value="左上角">左上角</option>
+              </select>
+              <p class="help-text mt-1.5">避让任务栏的默认位置</p>
+            </div>
+            <div>
+              <label for="app-threshold" class="field-label">顽固词净错阈值 N</label>
+              <input id="app-threshold" type="number" class="input mt-2" min="1" step="1" inputmode="numeric">
+              <p class="help-text mt-1.5">净错 = 错 − 对，达到 N 时锁定</p>
+            </div>
+          </div>
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+            <p class="text-xs leading-5 text-stone-400">顽固词触发后，答对不会自动解除；需到词库页手动解锁。</p>
+            <button id="save-app-settings-btn" type="submit" class="btn btn-primary">保存桌面参数</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="mx-auto flex w-full max-w-[1320px] flex-col gap-1 px-4 pb-8 text-[11px] leading-5 text-stone-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <span>词境 · AI 英语词汇分级与语境记忆工作台</span>
+      <span>数据与密钥只保存在这台电脑上</span>
+    </footer>
+  </div>
+
+  <!-- 编辑词条弹窗 -->
+  <dialog id="word-edit-dialog" class="word-dialog" aria-labelledby="edit-word-title">
+    <form id="word-edit-form" class="dialog-panel" novalidate>
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="eyebrow">EDIT WORD</p>
+          <h2 id="edit-word-title" class="mt-1 text-lg font-bold text-stone-900">编辑词条</h2>
+          <p class="mt-1 text-xs leading-5 text-stone-400">只会修改展示用释义与重要度，不影响答题统计和例句。</p>
+        </div>
+        <button type="button" id="edit-word-cancel-icon" class="icon-btn bg-stone-100 text-stone-500 hover:bg-stone-200 hover:text-stone-800" aria-label="关闭编辑弹窗">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="mt-5">
+        <label for="edit-word-meaning" class="field-label">中文释义</label>
+        <textarea id="edit-word-meaning" class="input mt-2 min-h-[110px] resize-y leading-6" placeholder="输入简洁准确的中文释义"></textarea>
+      </div>
+      <div class="mt-4">
+        <label for="edit-word-importance" class="field-label">重要度（1~5 分）</label>
+        <select id="edit-word-importance" class="input mt-2">
+          <option value="5">5 分 · 核心</option>
+          <option value="4">4 分 · 重点</option>
+          <option value="3">3 分 · 常规</option>
+          <option value="2">2 分 · 边缘</option>
+          <option value="1">1 分 · 低分</option>
+        </select>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" id="edit-word-cancel" class="btn btn-secondary">取消</button>
+        <button type="submit" id="edit-word-save" class="btn btn-primary">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast-container" class="toast-container fixed right-4 top-4 z-[100] flex w-[min(92vw,380px)] flex-col gap-2 sm:right-6 sm:top-6" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>
