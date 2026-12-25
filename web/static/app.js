@@ -1255,6 +1255,18 @@
       !sentence.has_api_key || !sentence.model
         ? "当前状态：自动复用主模型"
         : "当前状态：使用独立造句模型";
+
+    const autoStart = $("#auto-start-enabled");
+    const autoStartSupported = Boolean(data.auto_start_supported);
+    autoStart.disabled = !autoStartSupported;
+    autoStart.checked = autoStartSupported && Boolean(data.auto_start);
+    const autoStartToggle = $("#auto-start-toggle");
+    if (autoStartToggle) autoStartToggle.classList.toggle("is-disabled", !autoStartSupported);
+    $("#auto-start-hint").textContent = autoStartSupported
+      ? autoStart.checked
+        ? "已开启：登录 Windows 后会静默启动并进入前 5 分钟免打扰，不会自动弹出浏览器。"
+        : "未开启：登录 Windows 时不会自动启动；仍可手动双击启动词境。"
+      : "当前系统不是 Windows，不支持登录自启动。";
   }
 
   async function loadSettings() {
@@ -1388,6 +1400,30 @@
     });
   }
 
+  async function updateAutoStartSetting(enabled) {
+    const checkbox = $("#auto-start-enabled");
+    const previous = Boolean(state.settings && state.settings.auto_start);
+    if (!state.settings || !state.settings.auto_start_supported) {
+      checkbox.checked = previous;
+      return;
+    }
+    checkbox.disabled = true;
+    $("#auto-start-toggle")?.classList.add("is-disabled");
+    try {
+      const data = await apiRequest("/api/settings/startup", {
+        method: "PUT",
+        json: { enabled },
+      });
+      populateSettings(data);
+      showToast(enabled ? "已开启 Windows 登录自启动。" : "已关闭 Windows 登录自启动。", "success");
+    } catch (error) {
+      checkbox.checked = previous;
+      checkbox.disabled = false;
+      $("#auto-start-toggle")?.classList.remove("is-disabled");
+      showToast(error.message || "更新开机自启失败", "error");
+    }
+  }
+
   function initSettings() {
     $("#model-settings-form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1404,6 +1440,9 @@
       void testModelConnection("sentence", $("#test-sentence-btn"));
     });
     $("#clear-sentence-btn").addEventListener("click", () => void clearSentenceModel());
+    $("#auto-start-enabled").addEventListener("change", (event) => {
+      void updateAutoStartSetting(Boolean(event.target.checked));
+    });
   }
 
   // ---------------------------------------------------------------------------

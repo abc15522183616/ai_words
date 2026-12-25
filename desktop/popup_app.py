@@ -21,6 +21,7 @@ from typing import Any
 from core import db
 
 from . import win_utils
+from .embedded_web import EmbeddedWebServer
 
 CARD_BG = "#f3f7f5"
 WORD_COLOR = "#174237"
@@ -35,6 +36,8 @@ SENTENCE_TEXT_WIDTH_CHARS = 40
 TARGET_TAG = "target_word"
 HOLD_REPEAT_GUARD_SECONDS = 0.5
 REFRESH_INTERVAL_MS = 2000
+WEB_READY_WAIT_SECONDS = 10.0
+WEB_MANUAL_WAIT_SECONDS = 6.0
 
 CARD_MODE_WORD = "word"
 CARD_MODE_CONTEXT = "context"
@@ -178,10 +181,14 @@ class App:
         db_path: str | Path | None = None,
         login: bool = False,
         scheduler: SentenceGenerationScheduler | None = None,
+        web_server: EmbeddedWebServer | None = None,
     ) -> None:
         self.root = root
         self.db_path = db_path
         self.scheduler = scheduler or SentenceGenerationScheduler()
+        self.web_server = web_server if web_server is not None else EmbeddedWebServer()
+        self.web_status = ""
+        self._closing = False
         self.running = False
         self.timer: str | None = None
         self._periodic_job: str | None = None
@@ -213,9 +220,11 @@ class App:
         self._build_ui(settings)
         self.refresh()
         self.root.bind("<FocusIn>", self._on_focus_in, add="+")
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._periodic_job = self.root.after(
             REFRESH_INTERVAL_MS, self._periodic_refresh
         )
+        self._start_embedded_web()
 
         if login:
             root.iconify()
@@ -238,6 +247,12 @@ class App:
             header, text="打开 Web 工作台", command=self.open_web_workbench
         )
         self.web_btn.pack(side="right")
+        self.shortcut_btn = ttk.Button(
+            header,
+            text="创建桌面快捷方式",
+            command=self.create_desktop_shortcut,
+        )
+        self.shortcut_btn.pack(side="right", padx=(0, 6))
 
         controls = ttk.Frame(box)
         controls.pack(fill="x", pady=(14, 8))
@@ -345,6 +360,49 @@ class App:
             60 if settings["unit"] == "分钟" else 1
         )
 
+    def _start_embedded_web(self) -> bool:
+        """启动内嵌 Web 工作台；失败只记录状态，绝不影响桌面端离线背词。"""
+
+        try:
+            started = self.web_server.start()
+        except Exception as exc:
+            self.web_status = f"本地 Web 工作台启动失败：{exc}"
+            return False
+        self.web_status = self.web_server.message
+        return bool(started)
+
+    def _sync_startup_state(self) -> None:
+        """让主面板复选框同步 Web 端或其他位置修改过的注册表自启状态。"""
+
+        if sys.platform != "win32" or not hasattr(self, "startup"):
+            return
+        try:
+            enabled = win_utils.startup_enabled()
+        except OSError:
+            return
+        if bool(self.startup.get()) != bool(enabled):
+            self.startup.set(bool(enabled))
+
+    def _on_close(self) -> None:
+        """主窗口关闭时停止自己的内嵌 Web 服务，并释放 Tk 资源。"""
+
+        if self._closing:
+            return
+        self._closing = True
+        try:
+            if self._periodic_job is not None:
+                self.root.after_cancel(self._periodic_job)
+                self._periodic_job = None
+            self.pause()
+        finally:
+            try:
+                self.web_server.stop()
+            finally:
+                try:
+                    self.root.destroy()
+                except tk.TclError:
+                    pass
+
     def _sync_settings(self, settings: Mapping[str, Any]) -> None:
         """将最新的共享设置同步到主面板变量；未变化时不覆盖用户正在编辑的输入。"""
 
@@ -392,6 +450,7 @@ class App:
             return False
 
         self._sync_settings(settings)
+        self._sync_startup_state()
         self.words_by_key = {
             str(row["word_key"]): row for row in all_rows
         }
@@ -482,6 +541,8 @@ class App:
         self.refresh()
 
     def _periodic_refresh(self) -> None:
+        if self._closing:
+            return
         self.refresh()
         self._periodic_job = self.root.after(
             REFRESH_INTERVAL_MS, self._periodic_refresh
@@ -593,7 +654,39 @@ class App:
             messagebox.showerror("自启动设置失败", str(exc), parent=self.root)
 
     def open_web_workbench(self) -> None:
-        webbrowser.open(WEB_URL)
+        server = self.web_server
+        ready = False
+        try:
+            ready = server.is_ready()
+            if not ready:
+                server.start()
+                ready = server.wait_until_ready(timeout=WEB_MANUAL_WAIT_SECONDS)
+        except Exception as exc:
+            self.web_status = f"本地 Web 工作台不可用：{exc}"
+        else:
+            self.web_status = server.message
+        if not ready:
+            messagebox.showerror(
+                "Web 工作台不可用",
+                self.web_status or "本地 Web 工作台未能启动，请检查 fastapi 与 uvicorn 依赖。",
+                parent=self.root,
+            )
+            return
+        webbrowser.open(server.url)
+
+    def create_desktop_shortcut(self) -> None:
+        try:
+            shortcut_path = win_utils.create_desktop_shortcut()
+        except (OSError, ValueError) as exc:
+            self.status.set("创建桌面快捷方式失败")
+            messagebox.showerror("创建桌面快捷方式失败", str(exc), parent=self.root)
+            return
+        self.status.set(f"已创建桌面快捷方式：{shortcut_path.name}")
+        messagebox.showinfo(
+            "桌面快捷方式已创建",
+            f"已在当前用户桌面创建“{shortcut_path.name}”。",
+            parent=self.root,
+        )
 
     def toggle(self) -> None:
         if self.running:
@@ -957,28 +1050,57 @@ class App:
             self.schedule()
 
 
+def _open_browser_when_ready(
+    web_server: EmbeddedWebServer, timeout: float = WEB_READY_WAIT_SECONDS
+) -> bool:
+    """在后台等待内嵌/复用服务就绪后打开工作台；用于手动启动的一次性引导。"""
+
+    try:
+        if web_server.wait_until_ready(timeout=timeout):
+            webbrowser.open(web_server.url)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def main() -> None:
+    arguments = sys.argv[1:]
+    login = "--login" in arguments
+    no_browser = "--no-browser" in arguments
+    mutex_handle: int | None = None
+    if sys.platform == "win32":
+        try:
+            mutex_handle = win_utils.acquire_single_instance_mutex()
+        except OSError as exc:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("启动失败", str(exc), parent=root)
+            try:
+                root.destroy()
+            except tk.TclError:
+                pass
+            return
+        if mutex_handle is None:
+            # 已有实例时不再创建 Tk 窗口：手动启动直接唤起工作台，登录启动静默退出。
+            if not login and not no_browser:
+                webbrowser.open(WEB_URL)
+            return
+
     root = tk.Tk()
     root.withdraw()
-    login = "--login" in sys.argv[1:]
-    mutex_handle: int | None = None
     try:
-        if sys.platform == "win32":
-            mutex_handle = win_utils.acquire_single_instance_mutex()
-            if mutex_handle is None:
-                if not login:
-                    messagebox.showinfo(
-                        "定时背单词",
-                        "无法启动新实例，请查看任务栏中的控制面板。",
-                        parent=root,
-                    )
-                root.destroy()
-                return
-
         db.init_db()
-        App(root, login=login)
+        application = App(root, login=login)
         if not login:
             root.deiconify()
+            if not no_browser:
+                threading.Thread(
+                    target=_open_browser_when_ready,
+                    args=(application.web_server,),
+                    name="vocabulary-browser-opener",
+                    daemon=True,
+                ).start()
         root.mainloop()
     except (OSError, ValueError, sqlite3.Error) as exc:
         messagebox.showerror(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import sys
 import uuid
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
@@ -34,6 +35,7 @@ from pydantic import (
 from starlette.concurrency import run_in_threadpool
 
 from core import config, db, llm_client
+from desktop import win_utils
 
 WEB_DIR = Path(__file__).resolve().parent
 STATIC_DIR = WEB_DIR / "static"
@@ -128,6 +130,12 @@ class AppSettingsInput(BaseModel):
         return self
 
 
+class StartupSettingInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
 class ModelConfigInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -217,6 +225,13 @@ def _public_settings(
     db_path: Path | None, config_path: Path | None
 ) -> dict[str, Any]:
     cfg = config.load_config(config_path)
+    auto_start_supported = sys.platform == "win32"
+    auto_start = False
+    if auto_start_supported:
+        try:
+            auto_start = bool(win_utils.startup_enabled())
+        except OSError:
+            auto_start = False
     return {
         "app_settings": db.get_settings(db_path=db_path),
         "models": {
@@ -224,6 +239,8 @@ def _public_settings(
             "sentence_model": _public_model_config(cfg["sentence_model"]),
             "timeout_seconds": cfg["timeout_seconds"],
         },
+        "auto_start": auto_start,
+        "auto_start_supported": auto_start_supported,
     }
 
 
@@ -629,6 +646,23 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=_short_error(exc)) from exc
+        return _public_settings(resolved_db_path, resolved_config_path)
+
+    @app.put("/api/settings/startup")
+    def update_startup_setting_endpoint(
+        payload: StartupSettingInput,
+    ) -> dict[str, Any]:
+        if sys.platform != "win32":
+            raise HTTPException(
+                status_code=400, detail="Windows 开机自启仅支持 Windows 系统"
+            )
+        try:
+            win_utils.set_startup(payload.enabled)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"设置开机自启失败：{_short_error(exc)}",
+            ) from exc
         return _public_settings(resolved_db_path, resolved_config_path)
 
     @app.put("/api/settings/models")

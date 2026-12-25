@@ -3,4 +3,4 @@
 桌面端只依赖 Python 标准库、Tkinter 与项目 ``core`` 包。
 """
 
-__all__ = ["popup_app", "win_utils"]
+__all__ = ["embedded_web", "popup_app", "win_utils"]

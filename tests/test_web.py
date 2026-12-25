@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import MagicMock
@@ -27,6 +28,18 @@ def _forbid_real_openai(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("测试中禁止构造真实 OpenAI 客户端或发起外网请求")
 
     monkeypatch.setattr(server.llm_client, "OpenAI", _forbidden)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_windows_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """测试只读内存状态，绝不读取或写入真实注册表。"""
+
+    monkeypatch.setattr(server.win_utils, "startup_enabled", lambda: False)
+
+    def _forbidden_set_startup(enabled: bool) -> None:
+        raise AssertionError("测试中禁止写入真实 Windows 注册表")
+
+    monkeypatch.setattr(server.win_utils, "set_startup", _forbidden_set_startup)
 
 
 @pytest.fixture
@@ -87,12 +100,17 @@ def test_home_static_and_lifespan_initialize_temp_paths(web_env: WebEnv) -> None
     assert "Prompt 工坊" in home.text
     assert "cdn.tailwindcss.com" in home.text
     assert "Ctrl" in home.text
+    assert home.text.count('autocomplete="new-password"') >= 2
+    assert 'id="auto-start-enabled"' in home.text
+    assert "启动词境.vbs" in home.text
 
     script = client.get("/static/app.js")
     assert script.status_code == 200
     assert "javascript" in script.headers["content-type"]
     assert "escapeHtml" in script.text
     assert "generate-sentence" in script.text
+    assert "/api/settings/startup" in script.text
+    assert "auto_start_supported" in script.text
 
     assert web_env.db_path.is_file()
     assert web_env.config_path.is_file()
@@ -829,6 +847,63 @@ def test_settings_app_update_and_validation(web_env: WebEnv) -> None:
         assert response.status_code == 422, invalid_payload
         assert "请求参数校验失败" in response.json()["detail"]
     assert client.get("/api/settings").json()["app_settings"] == before
+
+
+def test_settings_auto_start_can_be_read_and_toggled_without_real_registry(
+    web_env: WebEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if sys.platform != "win32":
+        pytest.skip("Windows 开机自启接口仅在 Windows 上可用")
+    client = web_env.client
+    state = {"enabled": False, "writes": []}
+
+    def fake_startup_enabled() -> bool:
+        return state["enabled"]
+
+    def fake_set_startup(enabled: bool) -> None:
+        state["writes"].append(enabled)
+        state["enabled"] = bool(enabled)
+
+    monkeypatch.setattr(server.win_utils, "startup_enabled", fake_startup_enabled)
+    monkeypatch.setattr(server.win_utils, "set_startup", fake_set_startup)
+
+    initial = client.get("/api/settings")
+    assert initial.status_code == 200
+    assert initial.json()["auto_start"] is False
+    assert initial.json()["auto_start_supported"] is True
+    assert state["writes"] == []
+
+    enabled = client.put("/api/settings/startup", json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["auto_start"] is True
+    assert enabled.json()["auto_start_supported"] is True
+    assert state == {"enabled": True, "writes": [True]}
+    assert client.get("/api/settings").json()["auto_start"] is True
+
+    disabled = client.put("/api/settings/startup", json={"enabled": False})
+    assert disabled.status_code == 200
+    assert disabled.json()["auto_start"] is False
+    assert state == {"enabled": False, "writes": [True, False]}
+    assert client.get("/api/settings").json()["auto_start"] is False
+
+
+def test_settings_auto_start_write_failure_returns_clear_error(
+    web_env: WebEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if sys.platform != "win32":
+        pytest.skip("Windows 开机自启接口仅在 Windows 上可用")
+    client = web_env.client
+    monkeypatch.setattr(server.win_utils, "startup_enabled", lambda: False)
+
+    def failing_set_startup(enabled: bool) -> None:
+        raise OSError("注册表访问被拒绝")
+
+    monkeypatch.setattr(server.win_utils, "set_startup", failing_set_startup)
+    response = client.put("/api/settings/startup", json={"enabled": True})
+    assert response.status_code == 500
+    assert "设置开机自启失败" in response.json()["detail"]
+    assert "注册表访问被拒绝" in response.json()["detail"]
+    assert client.get("/api/settings").json()["auto_start"] is False
 
 
 def test_settings_test_model_uses_saved_keys_and_sentence_fallback(

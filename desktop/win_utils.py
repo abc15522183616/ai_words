@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +21,13 @@ def _startup_script_path() -> Path:
     return PROJECT_ROOT / "背单词.pyw"
 
 
+def _desktop_launcher() -> Path:
+    """同目录的 pythonw.exe 优先，缺失时退回当前解释器。"""
+
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    return pythonw if pythonw.exists() else Path(sys.executable)
+
+
 def boot_quiet_left() -> float:
     """返回开机后剩余的前 5 分钟免打扰秒数；非 Windows 返回 0。"""
 
@@ -32,10 +41,8 @@ def boot_quiet_left() -> float:
 def startup_command() -> str:
     """构造指向项目根入口的登录启动命令，优先使用 pythonw.exe 避免黑框。"""
 
-    pythonw = Path(sys.executable).with_name("pythonw.exe")
-    launcher = pythonw if pythonw.exists() else Path(sys.executable)
     return subprocess.list2cmdline(
-        [str(launcher), str(_startup_script_path()), "--login"]
+        [str(_desktop_launcher()), str(_startup_script_path()), "--login"]
     )
 
 
@@ -87,6 +94,95 @@ def set_startup(enabled: bool) -> None:
                 winreg.DeleteValue(key, RUN_NAME)
             except FileNotFoundError:
                 pass
+
+
+def _normalise_shortcut_name(shortcut_name: str) -> str:
+    if not isinstance(shortcut_name, str):
+        raise ValueError("快捷方式名称必须是字符串")
+    name = shortcut_name.strip()
+    if name.casefold().endswith(".lnk"):
+        name = name[:-4].rstrip()
+    invalid_chars = set('<>:"/\\|?*')
+    if (
+        not name
+        or name in {".", ".."}
+        or name.endswith(".")
+        or any(character in invalid_chars or ord(character) < 32 for character in name)
+        or len(name) > 120
+    ):
+        raise ValueError("快捷方式名称无效，不能包含路径分隔符或文件名非法字符")
+    return name
+
+
+def create_desktop_shortcut(shortcut_name: str = "词境") -> Path:
+    """在当前用户桌面创建指向项目根入口的 ``.lnk`` 快捷方式。
+
+    仅通过标准库调用 Windows PowerShell 的 ``WScript.Shell`` 完成创建；目标优先
+    使用当前 Python 同目录的 ``pythonw.exe``，工作目录为项目根目录。
+    """
+
+    if sys.platform != "win32":
+        raise OSError("创建桌面快捷方式仅支持 Windows")
+    name = _normalise_shortcut_name(shortcut_name)
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise OSError("未找到 Windows PowerShell，无法创建桌面快捷方式")
+
+    script = "\n".join(
+        [
+            "$ErrorActionPreference = 'Stop'",
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+            "$desktop = [Environment]::GetFolderPath('Desktop')",
+            "if ([string]::IsNullOrWhiteSpace($desktop)) { throw '无法定位当前用户桌面目录' }",
+            "$lnk = Join-Path $desktop ($env:VOCAB_SHORTCUT_NAME + '.lnk')",
+            "$shell = New-Object -ComObject WScript.Shell",
+            "$shortcut = $shell.CreateShortcut($lnk)",
+            "$shortcut.TargetPath = $env:VOCAB_SHORTCUT_TARGET",
+            "$shortcut.Arguments = $env:VOCAB_SHORTCUT_ARGUMENTS",
+            "$shortcut.WorkingDirectory = $env:VOCAB_SHORTCUT_WORKDIR",
+            "$shortcut.Description = $env:VOCAB_SHORTCUT_DESCRIPTION",
+            "$shortcut.Save()",
+            "Write-Output $lnk",
+        ]
+    )
+    env = os.environ.copy()
+    env["VOCAB_SHORTCUT_NAME"] = name
+    env["VOCAB_SHORTCUT_TARGET"] = str(_desktop_launcher())
+    env["VOCAB_SHORTCUT_ARGUMENTS"] = subprocess.list2cmdline(
+        [str(_startup_script_path())]
+    )
+    env["VOCAB_SHORTCUT_WORKDIR"] = str(PROJECT_ROOT)
+    env["VOCAB_SHORTCUT_DESCRIPTION"] = "词境 · AI 英语词汇分级与语境记忆工作台"
+
+    try:
+        completed = subprocess.run(
+            [
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                script,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            check=False,
+        )
+    except OSError as exc:
+        raise OSError(f"无法启动 PowerShell 创建桌面快捷方式：{exc}") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        raise OSError(
+            "创建桌面快捷方式失败：" + (detail[:500] or f"PowerShell 返回码 {completed.returncode}")
+        )
+    shortcut_path = (completed.stdout or "").strip().splitlines()
+    if not shortcut_path:
+        raise OSError("创建桌面快捷方式失败：PowerShell 未返回快捷方式路径")
+    return Path(shortcut_path[-1].strip())
 
 
 def acquire_single_instance_mutex() -> int | None:
