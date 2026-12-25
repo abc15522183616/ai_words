@@ -1,0 +1,13 @@
+{
+  "vision_model": {
+    "base_url": "https://api.deepseek.com/v1",
+    "api_key": "",
+    "model": "qwen-vl-max"
+  },
+  "sentence_model": {
+    "base_url": "",
+    "api_key": "",
+    "model": ""
+  },
+  "timeout_seconds": 60
+}
