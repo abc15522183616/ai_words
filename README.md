@@ -129,7 +129,7 @@ py -3 背单词.pyw --no-browser
 {
   "vision_model": {
     "base_url": "https://api.deepseek.com/v1",
-    "api_key": "sk-你的主模型Key",
+    "api_key": "在此填入你的主模型 API Key",
     "model": "qwen-vl-max"
   },
   "sentence_model": {
